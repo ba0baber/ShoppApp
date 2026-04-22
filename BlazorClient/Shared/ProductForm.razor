@@ -1,0 +1,95 @@
+@if (Visible)
+{
+    <div class="modal-overlay" @onclick="HandleCancel">
+        <div class="modal-box modal-lg" @onclick:stopPropagation>
+            <h3 class="modal-title">@(IsEdit ? "✏️ Редактировать товар" : "➕ Новый товар")</h3>
+
+            <EditForm Model="@FormModel" OnValidSubmit="HandleSubmit">
+                <DataAnnotationsValidator />
+
+                <div class="form-grid">
+                    <div class="form-group span-2">
+                        <label>Название *</label>
+                        <InputText class="form-control" @bind-Value="FormModel.Name" placeholder="Название товара" />
+                        <ValidationMessage For="@(() => FormModel.Name)" class="form-error" />
+                    </div>
+
+                    <div class="form-group">
+                        <label>Цена (₽) *</label>
+                        <InputNumber class="form-control" @bind-Value="FormModel.Price" placeholder="0.00" />
+                        <ValidationMessage For="@(() => FormModel.Price)" class="form-error" />
+                    </div>
+
+                    <div class="form-group">
+                        <label>Количество *</label>
+                        <InputNumber class="form-control" @bind-Value="FormModel.Quantity" placeholder="0" />
+                        <ValidationMessage For="@(() => FormModel.Quantity)" class="form-error" />
+                    </div>
+
+                    <div class="form-group span-2">
+                        <label>Категория</label>
+                        @if (Categories.Any())
+                        {
+                            <div class="input-combo">
+                                <InputText class="form-control" @bind-Value="FormModel.Category"
+                                           placeholder="Введите или выберите" list="cat-list" />
+                                <datalist id="cat-list">
+                                    @foreach (var c in Categories)
+                                    {
+                                        <option value="@c" />
+                                    }
+                                </datalist>
+                            </div>
+                        }
+                        else
+                        {
+                            <InputText class="form-control" @bind-Value="FormModel.Category"
+                                       placeholder="Категория товара" />
+                        }
+                        <ValidationMessage For="@(() => FormModel.Category)" class="form-error" />
+                    </div>
+
+                    <div class="form-group span-2">
+                        <label>Описание</label>
+                        <InputTextArea class="form-control form-textarea" @bind-Value="FormModel.Description"
+                                       placeholder="Описание товара (необязательно)" rows="3" />
+                        <ValidationMessage For="@(() => FormModel.Description)" class="form-error" />
+                    </div>
+
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <InputCheckbox @bind-Value="FormModel.IsActive" />
+                            <span>Активен (отображается в каталоге)</span>
+                        </label>
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrEmpty(ErrorMessage))
+                {
+                    <div class="alert alert-error">@ErrorMessage</div>
+                }
+
+                <div class="modal-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@IsLoading">
+                        @(IsLoading ? "Сохранение..." : (IsEdit ? "Сохранить" : "Добавить"))
+                    </button>
+                    <button type="button" class="btn btn-ghost" @onclick="HandleCancel">Отмена</button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool    Visible      { get; set; }
+    [Parameter] public Product FormModel    { get; set; } = new();
+    [Parameter] public bool    IsEdit       { get; set; }
+    [Parameter] public bool    IsLoading    { get; set; }
+    [Parameter] public string? ErrorMessage { get; set; }
+    [Parameter] public List<string> Categories { get; set; } = new();
+    [Parameter] public EventCallback OnSubmit  { get; set; }
+    [Parameter] public EventCallback OnCancel  { get; set; }
+
+    private async Task HandleSubmit() => await OnSubmit.InvokeAsync();
+    private async Task HandleCancel() => await OnCancel.InvokeAsync();
+}

@@ -1,0 +1,13 @@
+@if (Visible)
+{
+    <div class="toast @(IsSuccess ? "toast-success" : "toast-error")">
+        <span>@(IsSuccess ? "✅" : "❌")</span>
+        <span>@Message</span>
+    </div>
+}
+
+@code {
+    [Parameter] public bool    Visible   { get; set; }
+    [Parameter] public string  Message   { get; set; } = string.Empty;
+    [Parameter] public bool    IsSuccess { get; set; } = true;
+}

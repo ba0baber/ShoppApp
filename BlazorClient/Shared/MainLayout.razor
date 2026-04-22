@@ -1,0 +1,34 @@
+@inherits LayoutComponentBase
+@inject ThemeService Theme
+@implements IDisposable
+
+<div class="app-shell @(Theme.IsDark ? "dark" : "light")">
+    <header class="topbar">
+        <div class="topbar-brand">
+            <span class="brand-icon">🛒</span>
+            <span class="brand-name">ShopAdmin</span>
+            <span class="brand-sub">Управление товарами</span>
+        </div>
+        <nav class="topbar-nav">
+            <NavLink href="/" Match="NavLinkMatch.All" class="nav-link">
+                <span>📦</span> Товары
+            </NavLink>
+        </nav>
+        <button class="theme-toggle" @onclick="Theme.Toggle" title="Сменить тему">
+            @(Theme.IsDark ? "☀️" : "🌙")
+        </button>
+    </header>
+
+    <main class="main-content">
+        @Body
+    </main>
+
+    <footer class="footer">
+        <span>© 2025 ShopAdmin · Blazor WebAssembly + ASP.NET Core</span>
+    </footer>
+</div>
+
+@code {
+    protected override void OnInitialized() => Theme.OnChange += StateHasChanged;
+    public void Dispose()                   => Theme.OnChange -= StateHasChanged;
+}

@@ -1,0 +1,23 @@
+@if (Visible)
+{
+    <div class="modal-overlay" @onclick="Cancel">
+        <div class="modal-box" @onclick:stopPropagation>
+            <h3 class="modal-title">⚠️ Подтверждение</h3>
+            <p class="modal-body">@Message</p>
+            <div class="modal-actions">
+                <button class="btn btn-danger" @onclick="Confirm">Удалить</button>
+                <button class="btn btn-ghost" @onclick="Cancel">Отмена</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Visible        { get; set; }
+    [Parameter] public string Message      { get; set; } = "Вы уверены?";
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel  { get; set; }
+
+    private async Task Confirm() => await OnConfirm.InvokeAsync();
+    private async Task Cancel()  => await OnCancel.InvokeAsync();
+}

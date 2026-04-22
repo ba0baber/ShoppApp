@@ -1,0 +1,558 @@
+@page "/"
+@inject ProductService Svc
+@inject ThemeService Theme
+
+<PageTitle>Товары — ShopAdmin</PageTitle>
+
+<!-- ─── Stats Bar ────────────────────────────────────────────────────────── -->
+@if (_stats != null)
+{
+    <div class="stats-bar">
+        <div class="stat-card">
+            <span class="stat-value">@_stats.Total</span>
+            <span class="stat-label">Всего</span>
+        </div>
+        <div class="stat-card stat-green">
+            <span class="stat-value">@_stats.Active</span>
+            <span class="stat-label">Активных</span>
+        </div>
+        <div class="stat-card stat-gray">
+            <span class="stat-value">@_stats.Inactive</span>
+            <span class="stat-label">Неактивных</span>
+        </div>
+        <div class="stat-card stat-blue">
+            <span class="stat-value">@_stats.TotalValue.ToString("N0") ₽</span>
+            <span class="stat-label">Сумма склада</span>
+        </div>
+        <div class="stat-card stat-purple">
+            <span class="stat-value">@((int)_stats.AvgPrice) ₽</span>
+            <span class="stat-label">Средняя цена</span>
+        </div>
+        <div class="stat-card stat-orange">
+            <span class="stat-value">@_stats.Categories</span>
+            <span class="stat-label">Категорий</span>
+        </div>
+    </div>
+}
+
+<!-- ─── Toolbar ──────────────────────────────────────────────────────────── -->
+<div class="toolbar">
+    <div class="toolbar-left">
+        <input class="search-input" placeholder="🔍 Умный поиск (название, описание, категория)..."
+               @bind="_search" @bind:event="oninput" @onkeyup="OnSearchKey" />
+
+        <select class="filter-select" @bind="_filterCategory" @bind:event="onchange" @bind:after="LoadProducts">
+            <option value="">Все категории</option>
+            @foreach (var c in _categories)
+            {
+                <option value="@c">@c</option>
+            }
+        </select>
+
+        <label class="toggle-label">
+            <input type="checkbox" @bind="_filterActive" @bind:after="LoadProducts" />
+            <span>Только активные</span>
+        </label>
+    </div>
+    <div class="toolbar-right">
+        <button class="btn btn-icon" @onclick="LoadAll" title="Сбросить фильтры">↺</button>
+        <button class="btn btn-primary" @onclick="OpenAddForm">+ Добавить товар</button>
+    </div>
+</div>
+
+<!-- ─── Sort Controls ────────────────────────────────────────────────────── -->
+<div class="sort-bar">
+    <span class="sort-label">Сортировка:</span>
+    @foreach (var (key, label) in _sortOptions)
+    {
+        <button class="sort-btn @(_sortField == key ? "active" : "")"
+                @onclick="() => SetSort(key)">
+            @label @(_sortField == key ? (_sortOrder == "asc" ? "↑" : "↓") : "")
+        </button>
+    }
+</div>
+
+<!-- ─── Table ────────────────────────────────────────────────────────────── -->
+@if (_loading)
+{
+    <div class="loading-box">
+        <div class="spinner"></div>
+        <span>Загрузка товаров...</span>
+    </div>
+}
+else if (!string.IsNullOrEmpty(_loadError))
+{
+    <div class="alert alert-error">
+        ⚠️ @_loadError
+        <button class="btn btn-ghost btn-sm" @onclick="LoadProducts">Повторить</button>
+    </div>
+}
+else if (!_products.Any())
+{
+    <div class="empty-state">
+        <span class="empty-icon">📭</span>
+        <p>Товары не найдены</p>
+        <button class="btn btn-primary" @onclick="OpenAddForm">Добавить первый товар</button>
+    </div>
+}
+else
+{
+    <div class="table-wrapper">
+        <table class="products-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Название</th>
+                    <th>Категория</th>
+                    <th>Цена</th>
+                    <th>Кол-во</th>
+                    <th>Статус</th>
+                    <th>Дата</th>
+                    <th>Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var p in _products)
+                {
+                    <tr class="@(!p.IsActive ? "row-inactive" : "")">
+                        <td><span class="id-badge">#@p.Id</span></td>
+                        <td>
+                            <div class="product-name">@p.Name</div>
+                            @if (!string.IsNullOrWhiteSpace(p.Description))
+                            {
+                                <div class="product-desc">@Truncate(p.Description, 60)</div>
+                            }
+                        </td>
+                        <td>
+                            @if (!string.IsNullOrWhiteSpace(p.Category))
+                            {
+                                <span class="category-badge">@p.Category</span>
+                            }
+                        </td>
+                        <td><span class="price">@p.Price.ToString("N2") ₽</span></td>
+                        <td>
+                            <span class="qty @(p.Quantity == 0 ? "qty-zero" : p.Quantity < 5 ? "qty-low" : "")">
+                                @p.Quantity
+                            </span>
+                        </td>
+                        <td>
+                            <span class="status-badge @(p.IsActive ? "status-active" : "status-inactive")">
+                                @(p.IsActive ? "Активен" : "Неактивен")
+                            </span>
+                        </td>
+                        <td class="date-cell">@p.CreatedAt.ToString("dd.MM.yyyy")</td>
+                        <td class="actions-cell">
+                            <button class="btn btn-sm btn-edit" @onclick="() => OpenEditForm(p)" title="Редактировать">✏️</button>
+                            <button class="btn btn-sm btn-del" @onclick="() => AskDelete(p)" title="Удалить">🗑️</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="table-footer">
+        Показано товаров: <strong>@_products.Count</strong>
+    </div>
+}
+
+<!-- ─── Modal Forms ──────────────────────────────────────────────────────── -->
+@if (_showForm)
+{
+    <div class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>@(_isEdit ? "✏️ Редактировать товар" : "➕ Добавить товар")</h3>
+                <button class="modal-close" @onclick="CloseForm">✖</button>
+            </div>
+            <div class="modal-body">
+                @if (!string.IsNullOrEmpty(_formError))
+                {
+                    <div class="alert-error">❌ @_formError</div>
+                }
+                
+                <div class="form-group">
+                    <label>Название *</label>
+                    <input type="text" @bind="_formModel.Name" class="form-control" />
+                </div>
+                
+                <div class="form-group">
+                    <label>Описание</label>
+                    <textarea @bind="_formModel.Description" class="form-control" rows="3"></textarea>
+                </div>
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Цена *</label>
+                        <input type="number" @bind="_formModel.Price" step="0.01" class="form-control" />
+                    </div>
+                    <div class="form-group">
+                        <label>Количество *</label>
+                        <input type="number" @bind="_formModel.Quantity" class="form-control" />
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label>Категория</label>
+                    <input type="text" @bind="_formModel.Category" class="form-control" />
+                </div>
+                
+                <label class="checkbox-label">
+                    <input type="checkbox" @bind="_formModel.IsActive" />
+                    Товар активен
+                </label>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CloseForm">Отмена</button>
+                <button class="btn btn-primary" @onclick="HandleSubmit" disabled="@_formLoading">
+                    @if (_formLoading)
+                    {
+                        <span>⏳ Сохранение...</span>
+                    }
+                    else
+                    {
+                        <span>💾 Сохранить</span>
+                    }
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_showConfirm)
+{
+    <div class="modal-overlay">
+        <div class="modal-content modal-sm">
+            <div class="modal-header">
+                <h3>Подтверждение удаления</h3>
+            </div>
+            <div class="modal-body">
+                <p>Удалить товар <strong>@_deleteTarget?.Name</strong>?</p>
+                <p class="text-muted">Это действие нельзя отменить.</p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="() => _showConfirm = false">Отмена</button>
+                <button class="btn btn-danger" @onclick="ConfirmDelete">🗑️ Удалить</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_showToast)
+{
+    <div class="toast @(_toastSuccess ? "toast-success" : "toast-error")">
+        <span>@(_toastSuccess ? "✅" : "❌")</span>
+        <span>@_toastMessage</span>
+    </div>
+}
+
+<style>
+    .stats-bar {
+        display: flex;
+        gap: 15px;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+    }
+    .stat-card {
+        background: var(--card-bg, #fff);
+        padding: 15px;
+        border-radius: 12px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        min-width: 100px;
+        text-align: center;
+    }
+    .stat-value { display: block; font-size: 24px; font-weight: bold; }
+    .stat-label { font-size: 12px; color: #666; }
+    .toolbar {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 15px;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+    .toolbar-left { display: flex; gap: 10px; flex-wrap: wrap; }
+    .search-input { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; width: 250px; }
+    .filter-select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; }
+    .btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; }
+    .btn-primary { background: #007bff; color: white; }
+    .btn-secondary { background: #6c757d; color: white; }
+    .btn-danger { background: #dc3545; color: white; }
+    .btn-icon { background: #f0f0f0; font-size: 18px; }
+    .sort-bar { display: flex; gap: 8px; margin-bottom: 15px; flex-wrap: wrap; }
+    .sort-btn { padding: 5px 12px; border: 1px solid #ddd; border-radius: 5px; background: white; cursor: pointer; }
+    .sort-btn.active { background: #007bff; color: white; border-color: #007bff; }
+    .table-wrapper { overflow-x: auto; }
+    .products-table { width: 100%; border-collapse: collapse; }
+    .products-table th, .products-table td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
+    .products-table th { background: #f8f9fa; font-weight: 600; }
+    .id-badge { background: #e9ecef; padding: 2px 8px; border-radius: 12px; font-size: 12px; }
+    .category-badge { background: #e3f2fd; padding: 2px 8px; border-radius: 12px; font-size: 12px; }
+    .price { font-weight: bold; color: #28a745; }
+    .status-badge { padding: 2px 8px; border-radius: 12px; font-size: 12px; }
+    .status-active { background: #d4edda; color: #155724; }
+    .status-inactive { background: #f8d7da; color: #721c24; }
+    .btn-edit, .btn-del { padding: 4px 8px; margin: 0 2px; cursor: pointer; background: none; border: none; font-size: 16px; }
+    .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+    .modal-content { background: white; border-radius: 12px; width: 500px; max-width: 90%; max-height: 90%; overflow-y: auto; }
+    .modal-sm { width: 400px; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; border-bottom: 1px solid #eee; }
+    .modal-body { padding: 20px; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 10px; padding: 15px 20px; border-top: 1px solid #eee; }
+    .form-group { margin-bottom: 15px; }
+    .form-group label { display: block; margin-bottom: 5px; font-weight: 500; }
+    .form-control { width: 100%; padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; }
+    .form-row { display: flex; gap: 15px; }
+    .form-row .form-group { flex: 1; }
+    .checkbox-label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .toast { position: fixed; bottom: 20px; right: 20px; padding: 12px 20px; border-radius: 8px; display: flex; gap: 10px; align-items: center; z-index: 1100; }
+    .toast-success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+    .toast-error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+    .loading-box { text-align: center; padding: 40px; }
+    .spinner { width: 40px; height: 40px; border: 4px solid #f3f3f3; border-top: 4px solid #007bff; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 10px; }
+    .empty-state { text-align: center; padding: 60px; }
+    .empty-icon { font-size: 64px; }
+    .alert-error { background: #f8d7da; color: #721c24; padding: 12px; border-radius: 6px; margin-bottom: 15px; }
+    .text-muted { color: #6c757d; font-size: 14px; }
+    
+    @@keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+    
+    @@keyframes slideIn {
+        from { transform: translateX(100%); }
+        to { transform: translateX(0); }
+    }
+    
+    .toast {
+        animation: slideIn 0.3s ease;
+    }
+</style>
+
+@code {
+    private List<Product> _products = new();
+    private List<string> _categories = new();
+    private Stats? _stats;
+
+    private bool _loading = true;
+    private string _loadError = string.Empty;
+
+    private string _search = string.Empty;
+    private string _filterCategory = string.Empty;
+    private bool _filterActive = false;
+    private string _sortField = "id";
+    private string _sortOrder = "asc";
+
+    private readonly (string key, string label)[] _sortOptions =
+    {
+        ("id", "ID"),
+        ("name", "Название"),
+        ("price", "Цена"),
+        ("qty", "Кол-во"),
+        ("date", "Дата"),
+    };
+
+    // Form state
+    private bool _showForm = false;
+    private bool _isEdit = false;
+    private bool _formLoading = false;
+    private string _formError = string.Empty;
+    private Product _formModel = new();
+
+    // Confirm delete
+    private bool _showConfirm = false;
+    private Product? _deleteTarget;
+
+    // Toast
+    private bool _showToast = false;
+    private bool _toastSuccess = true;
+    private string _toastMessage = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _categories = await Svc.GetCategoriesAsync();
+        await LoadProducts();
+        _stats = await Svc.GetStatsAsync();
+    }
+
+    private async Task LoadProducts()
+    {
+        _loading = true;
+        _loadError = string.Empty;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(_search))
+            {
+                _products = await Svc.SmartSearchAsync(_search);
+                
+                if (!string.IsNullOrWhiteSpace(_filterCategory))
+                {
+                    _products = _products.Where(p => p.Category == _filterCategory).ToList();
+                }
+                
+                if (_filterActive)
+                {
+                    _products = _products.Where(p => p.IsActive).ToList();
+                }
+            }
+            else
+            {
+                _products = await Svc.GetAllAsync(
+                    category: _filterCategory,
+                    search: null,
+                    onlyActive: _filterActive ? true : null,
+                    sort: _sortField,
+                    order: _sortOrder);
+            }
+        }
+        catch (Exception ex)
+        {
+            _loadError = $"Не удалось загрузить товары: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadAll()
+    {
+        _search = string.Empty;
+        _filterCategory = string.Empty;
+        _filterActive = false;
+        _sortField = "id";
+        _sortOrder = "asc";
+        await LoadProducts();
+        _categories = await Svc.GetCategoriesAsync();
+        _stats = await Svc.GetStatsAsync();
+    }
+
+    private async Task OnSearchKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" || _search.Length == 0)
+            await LoadProducts();
+    }
+
+    private async Task SetSort(string field)
+    {
+        if (_sortField == field)
+            _sortOrder = _sortOrder == "asc" ? "desc" : "asc";
+        else
+        {
+            _sortField = field;
+            _sortOrder = "asc";
+        }
+        await LoadProducts();
+    }
+
+    private void OpenAddForm()
+    {
+        _formModel = new Product { IsActive = true, CreatedAt = DateTime.UtcNow };
+        _isEdit = false;
+        _formError = string.Empty;
+        _showForm = true;
+    }
+
+    private void OpenEditForm(Product p)
+    {
+        _formModel = new Product
+        {
+            Id = p.Id,
+            Name = p.Name,
+            Description = p.Description,
+            Price = p.Price,
+            Quantity = p.Quantity,
+            Category = p.Category,
+            IsActive = p.IsActive,
+            CreatedAt = p.CreatedAt
+        };
+        _isEdit = true;
+        _formError = string.Empty;
+        _showForm = true;
+    }
+
+    private void CloseForm()
+    {
+        _showForm = false;
+        _formModel = new Product();
+    }
+
+    private async Task HandleSubmit()
+    {
+        _formLoading = true;
+        _formError = string.Empty;
+
+        if (_isEdit)
+        {
+            var (ok, msg) = await Svc.UpdateAsync(_formModel.Id, _formModel);
+            if (ok)
+            {
+                _showForm = false;
+                await RefreshAll();
+                ShowToast("Товар обновлён", true);
+            }
+            else
+            {
+                _formError = msg;
+            }
+        }
+        else
+        {
+            var (ok, msg, _) = await Svc.CreateAsync(_formModel);
+            if (ok)
+            {
+                _showForm = false;
+                await RefreshAll();
+                ShowToast("Товар добавлен", true);
+            }
+            else
+            {
+                _formError = msg;
+            }
+        }
+
+        _formLoading = false;
+    }
+
+    private void AskDelete(Product p)
+    {
+        _deleteTarget = p;
+        _showConfirm = true;
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (_deleteTarget == null) return;
+        
+        var (ok, msg) = await Svc.DeleteAsync(_deleteTarget.Id);
+        _showConfirm = false;
+        ShowToast(msg, ok);
+        
+        if (ok)
+        {
+            await RefreshAll();
+        }
+    }
+
+    private async Task RefreshAll()
+    {
+        await LoadProducts();
+        _categories = await Svc.GetCategoriesAsync();
+        _stats = await Svc.GetStatsAsync();
+    }
+
+    private void ShowToast(string message, bool success)
+    {
+        _toastMessage = message;
+        _toastSuccess = success;
+        _showToast = true;
+        
+        Task.Delay(3000).ContinueWith(_ => {
+            _showToast = false;
+            InvokeAsync(StateHasChanged);
+        });
+    }
+
+    private static string Truncate(string s, int max) =>
+        s.Length <= max ? s : s[..max] + "…";
+}
